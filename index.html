@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Pixel Art Solar System</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #051017;
+            font-family: sans-serif;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .instruction {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.9rem;
+            pointer-events: none;
+        }
+
+        #time-controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            backdrop-filter: blur(4px);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            font-weight: bold;
+            z-index: 10;
+        }
+
+        #speed-slider {
+            width: 150px;
+            cursor: pointer;
+        }
+
+        #align-btn,
+        #sync-live-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            cursor: pointer;
+            text-transform: uppercase;
+            margin-top: 5px;
+            width: 100%;
+            transition: background 0.2s;
+        }
+
+        #align-btn:hover,
+        #sync-live-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        /* Planet Selector UI */
+        #planet-selector {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            font-family: inherit;
+        }
+
+        #selector-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            padding: 12px 20px;
+            color: white;
+            font-size: 0.9rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            text-transform: uppercase;
+            width: 220px;
+            text-align: left;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        #selector-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #selector-dropdown {
+            display: none;
+            margin-top: 5px;
+            background: rgba(0, 0, 0, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            backdrop-filter: blur(8px);
+            overflow: hidden;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        #selector-dropdown.show {
+            display: block;
+        }
+
+        .planet-option {
+            padding: 10px 20px;
+            color: #ddd;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            transition: background 0.2s;
+        }
+
+        .planet-option.sub-moon {
+            padding-left: 30px;
+            font-size: 0.75rem;
+            color: #aaa;
+        }
+
+        .planet-option:hover {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+        }
+
+        #planet-label {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 2.5rem;
+            font-weight: bold;
+            letter-spacing: 8px;
+            text-transform: uppercase;
+            pointer-events: none;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
+            opacity: 0.8;
+            z-index: 5;
+        }
+
+        /* Custom scrollbar for the dropdown */
+        #selector-dropdown::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        #selector-dropdown::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        #selector-dropdown::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 3px;
+        }
+    </style>
+    <!-- Import Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Import OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+
+<body>
+    <div id="loading">GENERATING SOLAR SYSTEM...</div>
+    <div id="canvas-container"></div>
+    <div class="instruction">Drag to rotate • Scroll to zoom</div>
+
+    <div id="planet-selector">
+        <button id="selector-btn">OBSERVE: SUN <span>▼</span></button>
+        <div id="selector-dropdown">
+            <div class="planet-option" data-target="sun">Sun</div>
+            <div class="planet-option" data-target="mercury">Mercury</div>
+            <div class="planet-option" data-target="venus">Venus</div>
+            <div class="planet-option" data-target="earth">Earth & Moon</div>
+            <div class="planet-option" data-target="mars">Mars</div>
+            <div class="planet-option" data-target="jupiter">Jupiter</div>
+            <div class="planet-option sub-moon" data-target="io">- Io</div>
+            <div class="planet-option sub-moon" data-target="europa">- Europa</div>
+            <div class="planet-option sub-moon" data-target="ganymede">- Ganymede</div>
+            <div class="planet-option sub-moon" data-target="callisto">- Callisto</div>
+            <div class="planet-option" data-target="saturn">Saturn</div>
+            <div class="planet-option sub-moon" data-target="enceladus">- Enceladus</div>
+            <div class="planet-option sub-moon" data-target="tethys">- Tethys</div>
+            <div class="planet-option sub-moon" data-target="dione">- Dione</div>
+            <div class="planet-option sub-moon" data-target="rhea">- Rhea</div>
+            <div class="planet-option sub-moon" data-target="titan">- Titan</div>
+            <div class="planet-option sub-moon" data-target="iapetus">- Iapetus</div>
+            <div class="planet-option" data-target="uranus">Uranus</div>
+            <div class="planet-option" data-target="neptune">Neptune</div>
+        </div>
+    </div>
+
+    <div id="planet-label">SUN</div>
+
+    <div id="time-controls">
+        <label for="speed-slider">Cycle Multiplier</label>
+        <input type="range" id="speed-slider" min="0" max="200" step="1" value="1">
+        <button id="align-btn">ALIGN PLANETS</button>
+        <button id="sync-live-btn">SYNC LIVE POSITIONS</button>
+    </div>
+
+    <script>
+        // --- SCENE SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        scene.background = new THREE.Color(0x051017);
+
+        const aspect = window.innerWidth / window.innerHeight;
+        const camera = new THREE.PerspectiveCamera(40, aspect, 0.1, 50000);
+        camera.position.set(1000, 600, 1500);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enablePan = true;
+        controls.minDistance = 20;
+        controls.maxDistance = 20000;
+        controls.target.set(0, 0, 0);
+
+        // --- LIGHTING ---
+        const ambientLight = new THREE.AmbientLight(0x2a5270, 0.15);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.PointLight(0xffffff, 1.4, 8000);
+        sunLight.position.set(0, 0, 0);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.bias = -0.002;
+        scene.add(sunLight);
+
+        const starLight = new THREE.DirectionalLight(0x5577aa, 0.2);
+        starLight.position.set(1000, 500, -1000);
+        scene.add(starLight);
+
+        // --- CELESTIAL BODIES ---
+        const sunGroup = new THREE.Group(); scene.add(sunGroup);
+
+        const sunUniforms = { uTime: { value: 0.0 } };
+        const sunMaterial = new THREE.ShaderMaterial({
+            uniforms: sunUniforms,
+            vertexShader: `
+                varying vec3 vColor;
+                varying vec3 vWorldPosition;
+                void main() {
+                    #ifdef USE_INSTANCING_COLOR
+                        vColor = instanceColor;
+                    #else
+                        vColor = vec3(1.0, 1.0, 1.0);
+                    #endif
+                    vec4 worldPosition = modelMatrix * instanceMatrix * vec4(position, 1.0);
+                    vWorldPosition = worldPosition.xyz;
+                    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+                }
+            `,
+            fragmentShader: `
+                uniform float uTime;
+                varying vec3 vColor;
+                varying vec3 vWorldPosition;
+                void main() {
+                    float noise = sin(vWorldPosition.x * 0.05 + uTime) * cos(vWorldPosition.y * 0.05 + uTime * 0.8) * sin(vWorldPosition.z * 0.05 - uTime * 1.2);
+                    float intensity = 0.9 + 0.3 * noise;
+                    vec3 finalColor = vColor * intensity;
+                    finalColor *= 1.2; 
+                    gl_FragColor = vec4(finalColor, 1.0);
+                }
+            `,
+            transparent: false
+        });
+
+        const innerPlanetGroup = new THREE.Group(); scene.add(innerPlanetGroup);
+        const venusGroup = new THREE.Group(); scene.add(venusGroup);
+        const earthGroup = new THREE.Group(); scene.add(earthGroup);
+        const moonGroup = new THREE.Group(); scene.add(moonGroup);
+        const marsGroup = new THREE.Group(); scene.add(marsGroup);
+        const jupiterGroup = new THREE.Group(); scene.add(jupiterGroup);
+
+        // Jupiter's Galilean Moons
+        const ioGroup = new THREE.Group(); scene.add(ioGroup);
+        const europaGroup = new THREE.Group(); scene.add(europaGroup);
+        const ganymedeGroup = new THREE.Group(); scene.add(ganymedeGroup);
+        const callistoGroup = new THREE.Group(); scene.add(callistoGroup);
+
+        const saturnSystem = new THREE.Group(); scene.add(saturnSystem);
+        const saturnTiltGroup = new THREE.Group();
+        saturnTiltGroup.rotation.z = 26.7 * (Math.PI / 180); // Saturn's axial tilt
+        saturnSystem.add(saturnTiltGroup);
+        const saturnMeshGroup = new THREE.Group();
+        saturnTiltGroup.add(saturnMeshGroup);
+
+        // Saturn's Major Moons (Added inside the tilt group so they orbit on the ring plane!)
+        const saturnMoonsGroup = new THREE.Group();
+        saturnTiltGroup.add(saturnMoonsGroup);
+        const enceladusGroup = new THREE.Group(); saturnMoonsGroup.add(enceladusGroup);
+        const tethysGroup = new THREE.Group(); saturnMoonsGroup.add(tethysGroup);
+        const dioneGroup = new THREE.Group(); saturnMoonsGroup.add(dioneGroup);
+        const rheaGroup = new THREE.Group(); saturnMoonsGroup.add(rheaGroup);
+        const titanGroup = new THREE.Group(); saturnMoonsGroup.add(titanGroup);
+        const iapetusGroup = new THREE.Group(); saturnMoonsGroup.add(iapetusGroup);
+
+        const uranusSystem = new THREE.Group(); scene.add(uranusSystem);
+        const uranusTiltGroup = new THREE.Group();
+        uranusTiltGroup.rotation.z = 97.8 * (Math.PI / 180);
+        uranusSystem.add(uranusTiltGroup);
+        const uranusMeshGroup = new THREE.Group();
+        uranusTiltGroup.add(uranusMeshGroup);
+
+        const neptuneGroup = new THREE.Group(); scene.add(neptuneGroup);
+
+        const earthRadius = 60;
+        const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+        const cityGeo = new THREE.BoxGeometry(1.04, 1.04, 1.04);
+
+        const waterMat = new THREE.MeshLambertMaterial({ color: 0x1e6099 });
+        const landMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+        const cityUniforms = {
+            sunPosition: { value: new THREE.Vector3(0, 0, 0) },
+            earthCenter: { value: new THREE.Vector3() }
+        };
+
+        const cityMat = new THREE.ShaderMaterial({
+            uniforms: cityUniforms,
+            vertexShader: `
+                varying vec3 vColor;
+                varying vec3 vWorldPosition;
+                void main() {
+                    #ifdef USE_INSTANCING_COLOR
+                        vColor = instanceColor;
+                    #else
+                        vColor = vec3(1.0, 1.0, 1.0);
+                    #endif
+                    vec4 worldCenter = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                    vWorldPosition = worldCenter.xyz;
+                    vec4 mvPosition = viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+                    gl_Position = projectionMatrix * mvPosition;
+                }
+            `,
+            fragmentShader: `
+                uniform vec3 sunPosition;
+                uniform vec3 earthCenter;
+                varying vec3 vColor;
+                varying vec3 vWorldPosition;
+                void main() {
+                    vec3 normal = normalize(vWorldPosition - earthCenter);
+                    vec3 lightDir = normalize(sunPosition - vWorldPosition);
+                    float sunDot = dot(normal, lightDir);
+                    float intensity = smoothstep(0.05, -0.15, sunDot);
+                    if (intensity <= 0.02) discard; 
+                    gl_FragColor = vec4(vColor, intensity);
+                }
+            `,
+            transparent: true
+        });
+
+        const waterPositions = []; const landPositions = []; const landColors = [];
+        const cityPositions = []; const cityColorsArray = []; const cityLights = [];
+
+        function getNoise(x, y, z) { return Math.sin(x * 0.1) * Math.cos(y * 0.1) + Math.sin(z * 0.1); }
+
+        function createInstancedMesh(positions, geometry, material, castShadow, receiveShadow, colorArray = null) {
+            const mesh = new THREE.InstancedMesh(geometry, material, positions.length);
+            mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+            const dummy = new THREE.Object3D(); const tempColor = new THREE.Color();
+
+            for (let i = 0; i < positions.length; i++) {
+                dummy.position.copy(positions[i]);
+                dummy.updateMatrix();
+                mesh.setMatrixAt(i, dummy.matrix);
+                if (colorArray) {
+                    tempColor.setHex(colorArray[i]);
+                    mesh.setColorAt(i, tempColor);
+                }
+            }
+            if (colorArray) mesh.instanceColor.needsUpdate = true;
+            return mesh;
+        }
+
+        async function initWorld() {
+            const loadingText = document.getElementById('loading');
+            const loadImage = (url) => new Promise((resolve, reject) => {
+                const img = new Image(); img.crossOrigin = 'Anonymous';
+                img.onload = () => resolve(img); img.onerror = reject; img.src = url;
+            });
+
+            try {
+                // --- SUN ---
+                loadingText.innerText = "ASSEMBLING SUN...";
+                await new Promise(r => setTimeout(r, 10));
+                const sunRadius = 40;
+                const sunPositions = []; const sunColors = [];
+                for (let x = -sunRadius; x <= sunRadius; x++) {
+                    for (let y = -sunRadius; y <= sunRadius; y++) {
+                        for (let z = -sunRadius; z <= sunRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === sunRadius) {
+                                sunPositions.push(new THREE.Vector3(x, y, z));
+                                let plasmaNoise = Math.sin(x * 0.15) * Math.cos(y * 0.15) + Math.sin(z * 0.15 * 1.5) * Math.cos(x * 0.15 * 1.5);
+                                if (plasmaNoise > 0.8) sunColors.push(0xfff200);
+                                else if (plasmaNoise > 0.2) sunColors.push(0xffcc00);
+                                else if (plasmaNoise > -0.5) sunColors.push(0xff8800);
+                                else if (plasmaNoise > -0.8) sunColors.push(0xff4400);
+                                else sunColors.push(0xcc2200);
+                            }
+                        }
+                    }
+                }
+                const detailedSunMesh = createInstancedMesh(sunPositions, boxGeo, sunMaterial, false, false, sunColors);
+                detailedSunMesh.scale.set(3, 3, 3);
+                sunGroup.add(detailedSunMesh);
+
+                loadingText.innerText = "DOWNLOADING SATELLITE DATA...";
+                const [specImg, lightsImg] = await Promise.all([
+                    loadImage('https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/textures/planets/earth_specular_2048.jpg'),
+                    loadImage('https://cdn.jsdelivr.net/gh/mrdoob/three.js@master/examples/textures/planets/earth_lights_2048.png')
+                ]);
+
+                // --- MERCURY ---
+                loadingText.innerText = "ASSEMBLING MERCURY...";
+                await new Promise(r => setTimeout(r, 10));
+                const innerPlanetRadius = 26;
+                const innerPositions = []; const innerColors = [];
+                for (let x = -innerPlanetRadius; x <= innerPlanetRadius; x++) {
+                    for (let y = -innerPlanetRadius; y <= innerPlanetRadius; y++) {
+                        for (let z = -innerPlanetRadius; z <= innerPlanetRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === innerPlanetRadius) {
+                                innerPositions.push(new THREE.Vector3(x, y, z));
+                                let bandNoise = Math.sin(y * 0.15 * 5.0 + Math.sin(x * 0.1 * 2.0) * 0.5);
+                                let spotNoise = Math.sin(x * 0.1 * 3) * Math.cos(y * 0.15 * 3) + Math.sin(z * 0.1 * 3);
+                                if (spotNoise > 1.2) innerColors.push(0x8c3121);
+                                else if (bandNoise > 0.4) innerColors.push(0xffa461);
+                                else if (bandNoise > -0.3) innerColors.push(0xe87c41);
+                                else if (bandNoise > -0.8) innerColors.push(0xc25730);
+                                else innerColors.push(0x8c3121);
+                            }
+                        }
+                    }
+                }
+                const innerMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                innerPlanetGroup.add(createInstancedMesh(innerPositions, boxGeo, innerMaterial, true, true, innerColors));
+
+                // --- VENUS ---
+                loadingText.innerText = "ASSEMBLING VENUS...";
+                await new Promise(r => setTimeout(r, 10));
+                const venusRadius = 55;
+                const venusPositions = []; const venusColors = [];
+                for (let x = -venusRadius; x <= venusRadius; x++) {
+                    for (let y = -venusRadius; y <= venusRadius; y++) {
+                        for (let z = -venusRadius; z <= venusRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === venusRadius) {
+                                venusPositions.push(new THREE.Vector3(x, y, z));
+                                let squiggleNoise = Math.sin(x * 0.25 + Math.cos(y * 0.25)) + Math.cos(z * 0.25 + Math.sin(x * 0.25));
+                                let baseNoise = Math.sin(x * 0.1) * Math.cos(y * 0.1) + Math.sin(z * 0.1);
+                                if (Math.abs(y / venusRadius) < 0.25 + baseNoise * 0.1) {
+                                    if (squiggleNoise > 0.4) venusColors.push(0xf4d3ad);
+                                    else if (squiggleNoise > -0.2) venusColors.push(0xe8976a);
+                                    else venusColors.push(0xc86443);
+                                } else {
+                                    if (baseNoise > 0.6) venusColors.push(0xe8976a);
+                                    else if (baseNoise > -0.4) venusColors.push(0xc86443);
+                                    else venusColors.push(0x9e432b);
+                                }
+                            }
+                        }
+                    }
+                }
+                const venusMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                venusGroup.add(createInstancedMesh(venusPositions, boxGeo, venusMaterial, true, true, venusColors));
+
+                // --- MARS ---
+                loadingText.innerText = "ASSEMBLING MARS...";
+                await new Promise(r => setTimeout(r, 10));
+                const marsRadius = 32;
+                const marsPositions = []; const marsColors = [];
+                for (let x = -marsRadius; x <= marsRadius; x++) {
+                    for (let y = -marsRadius; y <= marsRadius; y++) {
+                        for (let z = -marsRadius; z <= marsRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === marsRadius) {
+                                marsPositions.push(new THREE.Vector3(x, y, z));
+                                let equatorFeature = Math.abs(y * 0.15) < 0.4 ? -0.8 * Math.cos(x * 0.15 * 2) : 0;
+                                let finalNoise = (Math.sin(x * 0.15) * Math.cos(y * 0.15) + Math.sin(z * 0.15) + equatorFeature) * 0.7 + (Math.sin(x * 0.4) * Math.cos(y * 0.4) + Math.sin(z * 0.4)) * 0.3;
+                                if (finalNoise > 0.6) marsColors.push(0xffb050);
+                                else if (finalNoise > 0.0) marsColors.push(0xff6600);
+                                else if (finalNoise > -0.5) marsColors.push(0xd84b20);
+                                else if (finalNoise > -0.8) marsColors.push(0x8b2222);
+                                else marsColors.push(0x4a1525);
+                            }
+                        }
+                    }
+                }
+                const marsMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                marsGroup.add(createInstancedMesh(marsPositions, boxGeo, marsMaterial, true, true, marsColors));
+
+                // --- JUPITER ---
+                loadingText.innerText = "ASSEMBLING JUPITER...";
+                await new Promise(r => setTimeout(r, 10));
+                const jupiterRadius = 110;
+                const jupiterPositions = []; const jupiterColors = [];
+                for (let x = -jupiterRadius; x <= jupiterRadius; x++) {
+                    for (let y = -jupiterRadius; y <= jupiterRadius; y++) {
+                        for (let z = -jupiterRadius; z <= jupiterRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === jupiterRadius) {
+                                jupiterPositions.push(new THREE.Vector3(x, y, z));
+                                const lat = Math.asin(y / jupiterRadius);
+                                const lon = Math.atan2(x, z);
+                                let bandNoise = Math.sin(lat * 18 + Math.sin(lon * 6) * 0.3) + Math.sin(lat * 40) * 0.4;
+                                let distToSpot = Math.sqrt(Math.pow(lat - (-0.25), 2) + Math.pow(lon - 0.4, 2));
+                                if (distToSpot < 0.18) {
+                                    if (distToSpot < 0.08) jupiterColors.push(0xd95a2b);
+                                    else if (distToSpot < 0.14) jupiterColors.push(0xbd4a22);
+                                    else jupiterColors.push(0xe0cda9);
+                                } else {
+                                    if (bandNoise > 0.8) jupiterColors.push(0xffffff);
+                                    else if (bandNoise > 0.2) jupiterColors.push(0xe0cda9);
+                                    else if (bandNoise > -0.5) jupiterColors.push(0xc99c75);
+                                    else jupiterColors.push(0x9c5e3d);
+                                }
+                            }
+                        }
+                    }
+                }
+                const jupiterMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                jupiterGroup.add(createInstancedMesh(jupiterPositions, boxGeo, jupiterMaterial, true, true, jupiterColors));
+
+                // --- JUPITER'S MOONS ---
+                loadingText.innerText = "ASSEMBLING GALILEAN MOONS...";
+                await new Promise(r => setTimeout(r, 10));
+                const moonCommonMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+                // 1. IO (Volcanic)
+                const ioRadius = 12; const ioPositions = []; const ioColors = [];
+                for (let x = -ioRadius; x <= ioRadius; x++) {
+                    for (let y = -ioRadius; y <= ioRadius; y++) {
+                        for (let z = -ioRadius; z <= ioRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === ioRadius) {
+                                ioPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = getNoise(x * 0.2, y * 0.2, z * 0.2);
+                                let spotNoise = Math.sin(x * 0.4) * Math.cos(y * 0.4) + Math.sin(z * 0.4);
+                                if (spotNoise > 1.2) ioColors.push(0x331100);
+                                else if (spotNoise > 0.8) ioColors.push(0xcc3300);
+                                else if (noise > 0.3) ioColors.push(0xeebb22);
+                                else if (noise > -0.3) ioColors.push(0xffee44);
+                                else ioColors.push(0xbbcc22);
+                            }
+                        }
+                    }
+                }
+                ioGroup.add(createInstancedMesh(ioPositions, boxGeo, moonCommonMat, true, true, ioColors));
+
+                // 2. EUROPA (Ice & Streaks)
+                const europaRadius = 11; const euPositions = []; const euColors = [];
+                for (let x = -europaRadius; x <= europaRadius; x++) {
+                    for (let y = -europaRadius; y <= europaRadius; y++) {
+                        for (let z = -europaRadius; z <= europaRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === europaRadius) {
+                                euPositions.push(new THREE.Vector3(x, y, z));
+                                let bandNoise = Math.sin(x * 0.3 + Math.cos(y * 0.3)) + Math.cos(z * 0.3);
+                                if (bandNoise > 1.2) euColors.push(0x996644);
+                                else if (bandNoise > 0.9) euColors.push(0xbb9977);
+                                else if (getNoise(x, y, z) > 0.5) euColors.push(0xcceeff);
+                                else euColors.push(0xeeeeee);
+                            }
+                        }
+                    }
+                }
+                europaGroup.add(createInstancedMesh(euPositions, boxGeo, moonCommonMat, true, true, euColors));
+
+                // 3. GANYMEDE (Largest, Dark/Light mottled)
+                const ganymedeRadius = 28; const ganPositions = []; const ganColors = [];
+                for (let x = -ganymedeRadius; x <= ganymedeRadius; x++) {
+                    for (let y = -ganymedeRadius; y <= ganymedeRadius; y++) {
+                        for (let z = -ganymedeRadius; z <= ganymedeRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === ganymedeRadius) {
+                                ganPositions.push(new THREE.Vector3(x, y, z));
+                                let baseNoise = getNoise(x * 0.1, y * 0.1, z * 0.1);
+                                let craterNoise = Math.sin(x * 0.5) * Math.sin(y * 0.5) * Math.sin(z * 0.5);
+                                if (craterNoise > 0.6) ganColors.push(0xdddddd);
+                                else if (baseNoise > 0.3) ganColors.push(0x665555);
+                                else if (baseNoise > -0.3) ganColors.push(0x887777);
+                                else ganColors.push(0xaaaaaa);
+                            }
+                        }
+                    }
+                }
+                ganymedeGroup.add(createInstancedMesh(ganPositions, boxGeo, moonCommonMat, true, true, ganColors));
+
+                // 4. CALLISTO (Ancient, heavily cratered)
+                const callistoRadius = 25; const calPositions = []; const calColors = [];
+                for (let x = -callistoRadius; x <= callistoRadius; x++) {
+                    for (let y = -callistoRadius; y <= callistoRadius; y++) {
+                        for (let z = -callistoRadius; z <= callistoRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === callistoRadius) {
+                                calPositions.push(new THREE.Vector3(x, y, z));
+                                let baseNoise = getNoise(x * 0.15, y * 0.15, z * 0.15);
+                                let craterNoise = Math.sin(x * 0.6) * Math.cos(y * 0.6) + Math.sin(z * 0.6);
+                                if (craterNoise > 1.0) calColors.push(0xdddddd);
+                                else if (craterNoise > 0.5) calColors.push(0x999999);
+                                else if (baseNoise > 0.0) calColors.push(0x444444);
+                                else calColors.push(0x333333);
+                            }
+                        }
+                    }
+                }
+                callistoGroup.add(createInstancedMesh(calPositions, boxGeo, moonCommonMat, true, true, calColors));
+
+                // --- SATURN ---
+                loadingText.innerText = "ASSEMBLING SATURN...";
+                await new Promise(r => setTimeout(r, 10));
+                const saturnRadius = 90;
+                const saturnPositions = []; const saturnColors = [];
+                for (let x = -saturnRadius; x <= saturnRadius; x++) {
+                    for (let y = -saturnRadius; y <= saturnRadius; y++) {
+                        for (let z = -saturnRadius; z <= saturnRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === saturnRadius) {
+                                saturnPositions.push(new THREE.Vector3(x, y, z));
+                                const lat = Math.asin(y / saturnRadius);
+                                let bandNoise = Math.sin(lat * 15) + Math.sin(lat * 35) * 0.3;
+                                if (bandNoise > 0.6) saturnColors.push(0xf5e3b5);
+                                else if (bandNoise > 0.0) saturnColors.push(0xe2c18d);
+                                else if (bandNoise > -0.6) saturnColors.push(0xc89b65);
+                                else saturnColors.push(0xa1774d);
+                            }
+                        }
+                    }
+                }
+                const ringInner = 110; const ringOuter = 195;
+                for (let x = -ringOuter; x <= ringOuter; x++) {
+                    for (let z = -ringOuter; z <= ringOuter; z++) {
+                        const dist = Math.sqrt(x * x + z * z);
+                        if (dist >= ringInner && dist <= ringOuter) {
+                            if (dist > 155 && dist < 165) continue;
+                            saturnPositions.push(new THREE.Vector3(x, 0, z));
+                            let ringNoise = Math.sin(dist * 0.5);
+                            if (dist > 165) saturnColors.push(0xf3e2b2);
+                            else {
+                                if (ringNoise > 0.5) saturnColors.push(0xdab47a);
+                                else if (ringNoise > -0.5) saturnColors.push(0xc29d66);
+                                else saturnColors.push(0xe9ce9b);
+                            }
+                        }
+                    }
+                }
+                const saturnMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                saturnMeshGroup.add(createInstancedMesh(saturnPositions, boxGeo, saturnMaterial, true, true, saturnColors));
+
+                // --- SATURN'S MOONS ---
+                loadingText.innerText = "ASSEMBLING SATURN'S MOONS...";
+                await new Promise(r => setTimeout(r, 10));
+
+                // 1. ENCELADUS (Tiny, Bright White Geysers)
+                const enRadius = 6; const enPositions = []; const enColors = [];
+                for (let x = -enRadius; x <= enRadius; x++) {
+                    for (let y = -enRadius; y <= enRadius; y++) {
+                        for (let z = -enRadius; z <= enRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === enRadius) {
+                                enPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = Math.sin(x * 0.5) * Math.cos(y * 0.5) + Math.sin(z * 0.5);
+                                if (noise > 0.5) enColors.push(0xffffff); // Pure white ice
+                                else enColors.push(0xe0f0ff); // Light cyan/blue
+                            }
+                        }
+                    }
+                }
+                enceladusGroup.add(createInstancedMesh(enPositions, boxGeo, moonCommonMat, true, true, enColors));
+
+                // 2. TETHYS (White, highly cratered)
+                const teRadius = 9; const tePositions = []; const teColors = [];
+                for (let x = -teRadius; x <= teRadius; x++) {
+                    for (let y = -teRadius; y <= teRadius; y++) {
+                        for (let z = -teRadius; z <= teRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === teRadius) {
+                                tePositions.push(new THREE.Vector3(x, y, z));
+                                let noise = getNoise(x * 0.4, y * 0.4, z * 0.4);
+                                if (noise > 0) teColors.push(0xeeeeee);
+                                else teColors.push(0xcccccc);
+                            }
+                        }
+                    }
+                }
+                tethysGroup.add(createInstancedMesh(tePositions, boxGeo, moonCommonMat, true, true, teColors));
+
+                // 3. DIONE (Wispy bright streaks)
+                const diRadius = 10; const diPositions = []; const diColors = [];
+                for (let x = -diRadius; x <= diRadius; x++) {
+                    for (let y = -diRadius; y <= diRadius; y++) {
+                        for (let z = -diRadius; z <= diRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === diRadius) {
+                                diPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = Math.sin(x * 0.3 + Math.cos(y * 0.3)) + Math.cos(z * 0.3);
+                                if (noise > 0.8) diColors.push(0xffffff);
+                                else diColors.push(0xbbbbcc);
+                            }
+                        }
+                    }
+                }
+                dioneGroup.add(createInstancedMesh(diPositions, boxGeo, moonCommonMat, true, true, diColors));
+
+                // 4. RHEA (Large, grey, heavily cratered)
+                const rhRadius = 12; const rhPositions = []; const rhColors = [];
+                for (let x = -rhRadius; x <= rhRadius; x++) {
+                    for (let y = -rhRadius; y <= rhRadius; y++) {
+                        for (let z = -rhRadius; z <= rhRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === rhRadius) {
+                                rhPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = getNoise(x * 0.3, y * 0.3, z * 0.3);
+                                if (noise > 0.4) rhColors.push(0xcccccc);
+                                else if (noise > -0.2) rhColors.push(0xaaaaaa);
+                                else rhColors.push(0x888888);
+                            }
+                        }
+                    }
+                }
+                rheaGroup.add(createInstancedMesh(rhPositions, boxGeo, moonCommonMat, true, true, rhColors));
+
+                // 5. TITAN (Huge, hazy orange methane atmosphere)
+                const tiRadius = 26; const tiPositions = []; const tiColors = [];
+                for (let x = -tiRadius; x <= tiRadius; x++) {
+                    for (let y = -tiRadius; y <= tiRadius; y++) {
+                        for (let z = -tiRadius; z <= tiRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === tiRadius) {
+                                tiPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = getNoise(x * 0.1, y * 0.1, z * 0.1);
+                                if (noise > 0.4) tiColors.push(0xcca300); // Bright haze
+                                else if (noise > -0.2) tiColors.push(0xbb9000); // Mid orange
+                                else if (noise > -0.6) tiColors.push(0xaa7000); // Darker brown
+                                else tiColors.push(0x444455); // Methane lakes
+                            }
+                        }
+                    }
+                }
+                titanGroup.add(createInstancedMesh(tiPositions, boxGeo, moonCommonMat, true, true, tiColors));
+
+                // 6. IAPETUS (Two-tone: light vs dark hemispheres)
+                const iaRadius = 11; const iaPositions = []; const iaColors = [];
+                for (let x = -iaRadius; x <= iaRadius; x++) {
+                    for (let y = -iaRadius; y <= iaRadius; y++) {
+                        for (let z = -iaRadius; z <= iaRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === iaRadius) {
+                                iaPositions.push(new THREE.Vector3(x, y, z));
+                                let noise = getNoise(x * 0.2, y * 0.2, z * 0.2) * 0.5;
+                                let hemisphere = (x / iaRadius) + noise;
+                                if (hemisphere > 0) iaColors.push(0x332222); // Dark Cassini Regio
+                                else iaColors.push(0xdddddd); // Bright trailing hemisphere
+                            }
+                        }
+                    }
+                }
+                iapetusGroup.add(createInstancedMesh(iaPositions, boxGeo, moonCommonMat, true, true, iaColors));
+
+
+                // --- URANUS ---
+                loadingText.innerText = "ASSEMBLING URANUS...";
+                await new Promise(r => setTimeout(r, 10));
+                const uranusRadius = 65;
+                const uranusPositions = []; const uranusColors = [];
+                for (let x = -uranusRadius; x <= uranusRadius; x++) {
+                    for (let y = -uranusRadius; y <= uranusRadius; y++) {
+                        for (let z = -uranusRadius; z <= uranusRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === uranusRadius) {
+                                uranusPositions.push(new THREE.Vector3(x, y, z));
+                                const lat = Math.asin(y / uranusRadius);
+                                let bandNoise = Math.sin(lat * 8) + Math.cos(lat * 15) * 0.2;
+                                if (bandNoise > 0.7) uranusColors.push(0x45e3ff);
+                                else if (bandNoise > 0.2) uranusColors.push(0x00c3ff);
+                                else if (bandNoise > -0.4) uranusColors.push(0x0091d4);
+                                else uranusColors.push(0x006da1);
+                            }
+                        }
+                    }
+                }
+                const uRingInner = 80; const uRingOuter = 100;
+                for (let x = -uRingOuter; x <= uRingOuter; x++) {
+                    for (let z = -uRingOuter; z <= uRingOuter; z++) {
+                        const dist = Math.sqrt(x * x + z * z);
+                        if (dist >= uRingInner && dist <= uRingOuter) {
+                            if (dist > 86 && dist < 93) continue;
+                            uranusPositions.push(new THREE.Vector3(x, 0, z));
+                            if (dist > 93) uranusColors.push(0x888888);
+                            else uranusColors.push(0xaaaaaa);
+                        }
+                    }
+                }
+                const uranusMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                uranusMeshGroup.add(createInstancedMesh(uranusPositions, boxGeo, uranusMaterial, true, true, uranusColors));
+
+                // --- NEPTUNE ---
+                loadingText.innerText = "ASSEMBLING NEPTUNE...";
+                await new Promise(r => setTimeout(r, 10));
+                const neptuneRadius = 63;
+                const neptunePositions = []; const neptuneColors = [];
+                for (let x = -neptuneRadius; x <= neptuneRadius; x++) {
+                    for (let y = -neptuneRadius; y <= neptuneRadius; y++) {
+                        for (let z = -neptuneRadius; z <= neptuneRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === neptuneRadius) {
+                                neptunePositions.push(new THREE.Vector3(x, y, z));
+                                const lat = Math.asin(y / neptuneRadius);
+                                const lon = Math.atan2(x, z);
+
+                                let bandNoise = Math.sin(lat * 12) + Math.cos(lon * 4) * 0.2;
+                                let distToSpot = Math.sqrt(Math.pow(lat - (-0.3), 2) + Math.pow(lon - 0.7, 2));
+
+                                if (distToSpot < 0.25) {
+                                    neptuneColors.push(0x000055); // Dark spot
+                                } else {
+                                    if (bandNoise > 0.8) neptuneColors.push(0x3377ff);
+                                    else if (bandNoise > 0.2) neptuneColors.push(0x0044cc);
+                                    else if (bandNoise > -0.5) neptuneColors.push(0x0022aa);
+                                    else neptuneColors.push(0x001188);
+                                }
+                            }
+                        }
+                    }
+                }
+                const neptuneMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                neptuneGroup.add(createInstancedMesh(neptunePositions, boxGeo, neptuneMaterial, true, true, neptuneColors));
+
+                // --- MOON ---
+                loadingText.innerText = "ASSEMBLING MOON...";
+                await new Promise(r => setTimeout(r, 10));
+                const moonRadius = 16;
+                const moonPositions = []; const moonColors = [];
+                for (let x = -moonRadius; x <= moonRadius; x++) {
+                    for (let y = -moonRadius; y <= moonRadius; y++) {
+                        for (let z = -moonRadius; z <= moonRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === moonRadius) {
+                                moonPositions.push(new THREE.Vector3(x, y, z));
+                                let finalNoise = (Math.sin(x * 0.2) * Math.cos(y * 0.2) + Math.sin(z * 0.2)) + (Math.sin(x * 0.5) * Math.cos(y * 0.5)) * 0.5;
+                                if (finalNoise > 0.4) moonColors.push(0xdcdcdc);
+                                else if (finalNoise > -0.2) moonColors.push(0x909090);
+                                else if (finalNoise > -0.8) moonColors.push(0x505050);
+                                else moonColors.push(0x303030);
+                            }
+                        }
+                    }
+                }
+                const moonMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+                moonGroup.add(createInstancedMesh(moonPositions, boxGeo, moonMaterial, true, true, moonColors));
+
+                // --- EARTH ---
+                loadingText.innerText = "PROCESSING EARTH DATA...";
+                await new Promise(r => setTimeout(r, 50));
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const imgW = 1024; const imgH = 512;
+                canvas.width = imgW; canvas.height = imgH;
+
+                ctx.drawImage(specImg, 0, 0, imgW, imgH); const specData = ctx.getImageData(0, 0, imgW, imgH).data;
+                ctx.drawImage(lightsImg, 0, 0, imgW, imgH); const lightsData = ctx.getImageData(0, 0, imgW, imgH).data;
+
+                loadingText.innerText = "ASSEMBLING EARTH VOXELS...";
+                await new Promise(r => setTimeout(r, 50));
+
+                const availableCityColors = [0xffcc33, 0xffe680, 0xff9900, 0xffeeaa, 0xffffff];
+                for (let x = -earthRadius; x <= earthRadius; x++) {
+                    for (let y = -earthRadius; y <= earthRadius; y++) {
+                        for (let z = -earthRadius; z <= earthRadius; z++) {
+                            if (Math.round(Math.sqrt(x * x + y * y + z * z)) === earthRadius) {
+                                const lat = Math.asin(y / earthRadius); const lon = Math.atan2(x, z);
+                                let u = Math.min(Math.max((lon + Math.PI) / (2 * Math.PI), 0), 1);
+                                let v = Math.min(Math.max(1.0 - ((lat + Math.PI / 2) / Math.PI), 0), 1);
+                                const idx = (Math.floor(v * (imgH - 1)) * imgW + Math.floor(u * (imgW - 1))) * 4;
+
+                                const pos = new THREE.Vector3(x, y, z);
+                                if (specData[idx] > 128) {
+                                    waterPositions.push(pos);
+                                } else {
+                                    landPositions.push(pos);
+                                    let biomeNoise = getNoise(x, y, z);
+                                    if (Math.abs(lat) + biomeNoise * 0.15 > 1.1) landColors.push(0xffffff);
+                                    else if (Math.abs(lat) + biomeNoise * 0.1 > 0.75) landColors.push(0x5c7a5c);
+                                    else if (biomeNoise > 0.6 && Math.abs(lat) < 0.5) landColors.push(0xd1b979);
+                                    else landColors.push(0x4a9638);
+
+                                    if (lightsData[idx] > 30) {
+                                        cityPositions.push(pos);
+                                        cityColorsArray.push(availableCityColors[Math.floor(Math.random() * availableCityColors.length)]);
+                                        if (lightsData[idx] > 200 && cityLights.length < 25) {
+                                            const pLight = new THREE.PointLight(0xffaa00, 0, 18);
+                                            pLight.position.copy(pos.clone().add(pos.clone().normalize().multiplyScalar(2)));
+                                            earthGroup.add(pLight);
+                                            cityLights.push(pLight);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                earthGroup.add(createInstancedMesh(waterPositions, boxGeo, waterMat, true, true));
+                earthGroup.add(createInstancedMesh(landPositions, boxGeo, landMat, true, true, landColors));
+                earthGroup.add(createInstancedMesh(cityPositions, cityGeo, cityMat, false, false, cityColorsArray));
+
+                // --- STARS ---
+                const starPositions = [];
+                const starMat = new THREE.MeshBasicMaterial({ color: 0x8aa5b8, transparent: true, opacity: 0.6 });
+                for (let i = 0; i < 1500; i++) {
+                    const r = 5000 + Math.random() * 10000;
+                    const theta = Math.random() * Math.PI * 2;
+                    const phi = Math.acos((Math.random() * 2) - 1);
+                    starPositions.push(new THREE.Vector3(
+                        Math.round(r * Math.sin(phi) * Math.cos(theta)),
+                        Math.round(r * Math.sin(phi) * Math.sin(theta)),
+                        Math.round(r * Math.cos(phi))
+                    ));
+                }
+                scene.add(createInstancedMesh(starPositions, boxGeo, starMat, false, false));
+
+                document.getElementById('loading').style.opacity = '0';
+                animate();
+
+            } catch (e) {
+                loadingText.innerText = "ERROR LOADING DATA. PLEASE REFRESH.";
+                console.error(e);
+            }
+        }
+
+        // --- ORBIT & TIME LOGIC ---
+        let timeMultiplier = 1;
+
+        let earthAngle = 0; let moonAngle = Math.PI / 2;
+        let innerPlanetAngle = Math.PI; let venusAngle = Math.PI / 4;
+        let marsAngle = Math.PI * 1.5; let jupiterAngle = Math.PI * 0.8;
+        let saturnAngle = Math.PI * 1.2; let uranusAngle = Math.PI * 0.5;
+        let neptuneAngle = Math.PI * 0.3;
+
+        let ioAngle = 0; let europaAngle = Math.PI / 2; let ganymedeAngle = Math.PI; let callistoAngle = Math.PI * 1.5;
+        let enceladusAngle = 0; let tethysAngle = Math.PI / 4; let dioneAngle = Math.PI / 2;
+        let rheaAngle = Math.PI; let titanAngle = Math.PI * 1.2; let iapetusAngle = Math.PI * 1.8;
+
+        // Spread out distances dramatically for Align Mode to prevent collisions with new moon systems
+        const BASE_RADII = { mercury: 350, venus: 600, earth: 900, mars: 1250, jupiter: 2200, saturn: 3200, uranus: 4500, neptune: 6000 };
+        const ALIGN_RADII = { mercury: 200, venus: 320, earth: 450, mars: 650, jupiter: 1200, saturn: 1900, uranus: 2500, neptune: 3000 };
+
+        const moonDistance = 120;
+        const BASE_JUP_MOON_DIST = { io: 180, europa: 240, ganymede: 340, callisto: 480 };
+        const ALIGN_JUP_MOON_DIST = { io: 140, europa: 180, ganymede: 240, callisto: 310 };
+
+        // Saturn moon distances (outer ring edge is 195)
+        const BASE_SAT_MOON_DIST = { enceladus: 220, tethys: 260, dione: 310, rhea: 380, titan: 500, iapetus: 700 };
+        const ALIGN_SAT_MOON_DIST = { enceladus: 210, tethys: 230, dione: 260, rhea: 300, titan: 350, iapetus: 420 };
+
+        let activeRadii = { ...BASE_RADII };
+        let activeJupMoonDist = { ...BASE_JUP_MOON_DIST };
+        let activeSatMoonDist = { ...BASE_SAT_MOON_DIST };
+
+        let observedTarget = 'sun';
+        const desiredTargetPos = new THREE.Vector3(0, 0, 0);
+        let isAligned = false;
+        let isSyncingLive = false;
+        let liveTargetAngles = null;
+
+        function getRealPlanetAngles() {
+            const daysSinceJ2000 = (Date.now() - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
+            const DEG2RAD = Math.PI / 180;
+            const calcAngle = (L0, periodDays) => {
+                let L = (L0 + (360 / periodDays) * daysSinceJ2000) % 360;
+                if (L < 0) L += 360;
+                return L * DEG2RAD;
+            };
+            return {
+                mercury: calcAngle(252.25, 87.97),
+                venus: calcAngle(181.98, 224.70),
+                earth: calcAngle(100.46, 365.25),
+                mars: calcAngle(355.45, 686.98),
+                jupiter: calcAngle(34.40, 4332.59),
+                saturn: calcAngle(49.94, 10759.22),
+                uranus: calcAngle(313.23, 30685.4),
+                neptune: calcAngle(304.88, 60182.0),
+                moon: calcAngle(218.31, 27.32),
+                io: calcAngle(30.9, 1.769), europa: calcAngle(163.3, 3.551), ganymede: calcAngle(131.5, 7.154), callisto: calcAngle(353.3, 16.689),
+                enceladus: calcAngle(177.4, 1.370), tethys: calcAngle(8.9, 1.887), dione: calcAngle(357.5, 2.736),
+                rhea: calcAngle(234.4, 4.518), titan: calcAngle(276.6, 15.945), iapetus: calcAngle(355.7, 79.321)
+            };
+        }
+
+        const ZOOM_DISTANCES = {
+            sun: 1600, mercury: 180, venus: 300, earth: 350, mars: 220,
+            jupiter: 700, io: 150, europa: 140, ganymede: 200, callisto: 180,
+            saturn: 800, enceladus: 70, tethys: 90, dione: 100, rhea: 120, titan: 180, iapetus: 110,
+            uranus: 500, neptune: 480
+        };
+        let autoZoom = false;
+
+        document.getElementById('align-btn').addEventListener('click', (e) => {
+            isAligned = !isAligned;
+            isSyncingLive = false;
+            e.target.innerText = isAligned ? "RESUME ORBITS" : "ALIGN PLANETS";
+        });
+
+        document.getElementById('sync-live-btn').addEventListener('click', (e) => {
+            isAligned = false;
+            document.getElementById('align-btn').innerText = "ALIGN PLANETS";
+            liveTargetAngles = getRealPlanetAngles();
+            isSyncingLive = true;
+            const btn = e.target;
+            const originalText = "SYNC LIVE POSITIONS";
+            btn.innerText = "CALCULATING...";
+            setTimeout(() => { btn.innerText = "SYNCED TO TODAY!"; }, 800);
+            setTimeout(() => { btn.innerText = originalText; }, 2500);
+        });
+
+        document.getElementById('selector-btn').addEventListener('click', () => {
+            document.getElementById('selector-dropdown').classList.toggle('show');
+        });
+
+        document.querySelectorAll('.planet-option').forEach(opt => {
+            opt.addEventListener('click', (e) => {
+                observedTarget = e.target.getAttribute('data-target');
+                const displayName = e.target.innerText.replace('- ', '').toUpperCase();
+                document.getElementById('selector-btn').innerHTML = `OBSERVE: ${displayName} <span>▼</span>`;
+                document.getElementById('planet-label').innerText = displayName;
+                document.getElementById('selector-dropdown').classList.remove('show');
+                autoZoom = true;
+            });
+        });
+
+        controls.addEventListener('start', () => { autoZoom = false; });
+        document.getElementById('speed-slider').addEventListener('input', (e) => { timeMultiplier = parseFloat(e.target.value); });
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Dynamic target mapping object mapped directly to the actual group references
+        const trackingTargets = {
+            sun: sunGroup, mercury: innerPlanetGroup, venus: venusGroup, earth: earthGroup,
+            mars: marsGroup, jupiter: jupiterGroup, io: ioGroup, europa: europaGroup,
+            ganymede: ganymedeGroup, callisto: callistoGroup, saturn: saturnSystem,
+            enceladus: enceladusGroup, tethys: tethysGroup, dione: dioneGroup,
+            rhea: rheaGroup, titan: titanGroup, iapetus: iapetusGroup,
+            uranus: uranusSystem, neptune: neptuneGroup
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const DEG2RAD = Math.PI / 180;
+            const earthRotSpeed = 0.5 * DEG2RAD * timeMultiplier;
+            const earthRevSpeed = 0.01 * DEG2RAD * timeMultiplier;
+            const moonRotSpeed = 0.2 * DEG2RAD * timeMultiplier;
+            const moonRevSpeed = 0.2 * DEG2RAD * timeMultiplier;
+            const sunRotSpeed = 0.05 * DEG2RAD * timeMultiplier;
+
+            const innerPlanetRotSpeed = 0.05 * DEG2RAD * timeMultiplier; const innerPlanetRevSpeed = 0.041 * DEG2RAD * timeMultiplier;
+            const venusRotSpeed = -0.004 * DEG2RAD * timeMultiplier; const venusRevSpeed = 0.016 * DEG2RAD * timeMultiplier;
+            const marsRotSpeed = 0.48 * DEG2RAD * timeMultiplier; const marsRevSpeed = 0.0053 * DEG2RAD * timeMultiplier;
+            const jupiterRotSpeed = 1.2 * DEG2RAD * timeMultiplier; const jupiterRevSpeed = 0.00084 * DEG2RAD * timeMultiplier;
+            const saturnRotSpeed = 1.1 * DEG2RAD * timeMultiplier; const saturnRevSpeed = 0.00034 * DEG2RAD * timeMultiplier;
+            const uranusRotSpeed = 0.7 * DEG2RAD * timeMultiplier; const uranusRevSpeed = 0.00012 * DEG2RAD * timeMultiplier;
+            const neptuneRotSpeed = 0.65 * DEG2RAD * timeMultiplier; const neptuneRevSpeed = 0.00006 * DEG2RAD * timeMultiplier;
+
+            const ioRevSpeed = 0.4 * DEG2RAD * timeMultiplier; const europaRevSpeed = 0.2 * DEG2RAD * timeMultiplier;
+            const ganymedeRevSpeed = 0.1 * DEG2RAD * timeMultiplier; const callistoRevSpeed = 0.04 * DEG2RAD * timeMultiplier;
+
+            const enRevSpeed = 0.6 * DEG2RAD * timeMultiplier; const teRevSpeed = 0.45 * DEG2RAD * timeMultiplier;
+            const diRevSpeed = 0.3 * DEG2RAD * timeMultiplier; const rhRevSpeed = 0.18 * DEG2RAD * timeMultiplier;
+            const tiRevSpeed = 0.05 * DEG2RAD * timeMultiplier; const iaRevSpeed = 0.01 * DEG2RAD * timeMultiplier;
+
+            const time = Date.now() * 0.001;
+            const transitionSpeed = 0.012;
+
+            const getAngleDiff = (c, t) => {
+                let diff = (t - c) % (Math.PI * 2);
+                if (diff > Math.PI) diff -= Math.PI * 2;
+                if (diff < -Math.PI) diff += Math.PI * 2;
+                return diff;
+            };
+            const lerpAngleShortestPath = (current, target, amount) => { return current + getAngleDiff(current, target) * amount; };
+
+            if (isAligned) {
+                const lerpAngle = (ang) => {
+                    let norm = ang % (Math.PI * 2);
+                    if (norm > Math.PI) norm -= Math.PI * 2;
+                    if (norm < -Math.PI) norm += Math.PI * 2;
+                    return ang - norm * transitionSpeed;
+                };
+
+                earthAngle = lerpAngle(earthAngle); innerPlanetAngle = lerpAngle(innerPlanetAngle);
+                venusAngle = lerpAngle(venusAngle); marsAngle = lerpAngle(marsAngle);
+                jupiterAngle = lerpAngle(jupiterAngle); saturnAngle = lerpAngle(saturnAngle);
+                uranusAngle = lerpAngle(uranusAngle); neptuneAngle = lerpAngle(neptuneAngle);
+
+                moonAngle = lerpAngle(moonAngle); ioAngle = lerpAngle(ioAngle); europaAngle = lerpAngle(europaAngle);
+                ganymedeAngle = lerpAngle(ganymedeAngle); callistoAngle = lerpAngle(callistoAngle);
+
+                enceladusAngle = lerpAngle(enceladusAngle); tethysAngle = lerpAngle(tethysAngle); dioneAngle = lerpAngle(dioneAngle);
+                rheaAngle = lerpAngle(rheaAngle); titanAngle = lerpAngle(titanAngle); iapetusAngle = lerpAngle(iapetusAngle);
+
+                activeRadii.mercury += (ALIGN_RADII.mercury - activeRadii.mercury) * transitionSpeed;
+                activeRadii.venus += (ALIGN_RADII.venus - activeRadii.venus) * transitionSpeed;
+                activeRadii.earth += (ALIGN_RADII.earth - activeRadii.earth) * transitionSpeed;
+                activeRadii.mars += (ALIGN_RADII.mars - activeRadii.mars) * transitionSpeed;
+                activeRadii.jupiter += (ALIGN_RADII.jupiter - activeRadii.jupiter) * transitionSpeed;
+                activeRadii.saturn += (ALIGN_RADII.saturn - activeRadii.saturn) * transitionSpeed;
+                activeRadii.uranus += (ALIGN_RADII.uranus - activeRadii.uranus) * transitionSpeed;
+                activeRadii.neptune += (ALIGN_RADII.neptune - activeRadii.neptune) * transitionSpeed;
+
+                activeJupMoonDist.io += (ALIGN_JUP_MOON_DIST.io - activeJupMoonDist.io) * transitionSpeed;
+                activeJupMoonDist.europa += (ALIGN_JUP_MOON_DIST.europa - activeJupMoonDist.europa) * transitionSpeed;
+                activeJupMoonDist.ganymede += (ALIGN_JUP_MOON_DIST.ganymede - activeJupMoonDist.ganymede) * transitionSpeed;
+                activeJupMoonDist.callisto += (ALIGN_JUP_MOON_DIST.callisto - activeJupMoonDist.callisto) * transitionSpeed;
+
+                activeSatMoonDist.enceladus += (ALIGN_SAT_MOON_DIST.enceladus - activeSatMoonDist.enceladus) * transitionSpeed;
+                activeSatMoonDist.tethys += (ALIGN_SAT_MOON_DIST.tethys - activeSatMoonDist.tethys) * transitionSpeed;
+                activeSatMoonDist.dione += (ALIGN_SAT_MOON_DIST.dione - activeSatMoonDist.dione) * transitionSpeed;
+                activeSatMoonDist.rhea += (ALIGN_SAT_MOON_DIST.rhea - activeSatMoonDist.rhea) * transitionSpeed;
+                activeSatMoonDist.titan += (ALIGN_SAT_MOON_DIST.titan - activeSatMoonDist.titan) * transitionSpeed;
+                activeSatMoonDist.iapetus += (ALIGN_SAT_MOON_DIST.iapetus - activeSatMoonDist.iapetus) * transitionSpeed;
+
+                ambientLight.intensity += (1.2 - ambientLight.intensity) * transitionSpeed;
+                sunLight.castShadow = false;
+            } else if (isSyncingLive) {
+                earthAngle = lerpAngleShortestPath(earthAngle, liveTargetAngles.earth, transitionSpeed);
+                innerPlanetAngle = lerpAngleShortestPath(innerPlanetAngle, liveTargetAngles.mercury, transitionSpeed);
+                venusAngle = lerpAngleShortestPath(venusAngle, liveTargetAngles.venus, transitionSpeed);
+                marsAngle = lerpAngleShortestPath(marsAngle, liveTargetAngles.mars, transitionSpeed);
+                jupiterAngle = lerpAngleShortestPath(jupiterAngle, liveTargetAngles.jupiter, transitionSpeed);
+                saturnAngle = lerpAngleShortestPath(saturnAngle, liveTargetAngles.saturn, transitionSpeed);
+                uranusAngle = lerpAngleShortestPath(uranusAngle, liveTargetAngles.uranus, transitionSpeed);
+                neptuneAngle = lerpAngleShortestPath(neptuneAngle, liveTargetAngles.neptune, transitionSpeed);
+
+                moonAngle = lerpAngleShortestPath(moonAngle, liveTargetAngles.moon, transitionSpeed);
+                ioAngle = lerpAngleShortestPath(ioAngle, liveTargetAngles.io, transitionSpeed);
+                europaAngle = lerpAngleShortestPath(europaAngle, liveTargetAngles.europa, transitionSpeed);
+                ganymedeAngle = lerpAngleShortestPath(ganymedeAngle, liveTargetAngles.ganymede, transitionSpeed);
+                callistoAngle = lerpAngleShortestPath(callistoAngle, liveTargetAngles.callisto, transitionSpeed);
+
+                enceladusAngle = lerpAngleShortestPath(enceladusAngle, liveTargetAngles.enceladus, transitionSpeed);
+                tethysAngle = lerpAngleShortestPath(tethysAngle, liveTargetAngles.tethys, transitionSpeed);
+                dioneAngle = lerpAngleShortestPath(dioneAngle, liveTargetAngles.dione, transitionSpeed);
+                rheaAngle = lerpAngleShortestPath(rheaAngle, liveTargetAngles.rhea, transitionSpeed);
+                titanAngle = lerpAngleShortestPath(titanAngle, liveTargetAngles.titan, transitionSpeed);
+                iapetusAngle = lerpAngleShortestPath(iapetusAngle, liveTargetAngles.iapetus, transitionSpeed);
+
+                activeRadii.mercury += (BASE_RADII.mercury - activeRadii.mercury) * transitionSpeed;
+                activeRadii.venus += (BASE_RADII.venus - activeRadii.venus) * transitionSpeed;
+                activeRadii.earth += (BASE_RADII.earth - activeRadii.earth) * transitionSpeed;
+                activeRadii.mars += (BASE_RADII.mars - activeRadii.mars) * transitionSpeed;
+                activeRadii.jupiter += (BASE_RADII.jupiter - activeRadii.jupiter) * transitionSpeed;
+                activeRadii.saturn += (BASE_RADII.saturn - activeRadii.saturn) * transitionSpeed;
+                activeRadii.uranus += (BASE_RADII.uranus - activeRadii.uranus) * transitionSpeed;
+                activeRadii.neptune += (BASE_RADII.neptune - activeRadii.neptune) * transitionSpeed;
+
+                activeJupMoonDist.io += (BASE_JUP_MOON_DIST.io - activeJupMoonDist.io) * transitionSpeed;
+                activeJupMoonDist.europa += (BASE_JUP_MOON_DIST.europa - activeJupMoonDist.europa) * transitionSpeed;
+                activeJupMoonDist.ganymede += (BASE_JUP_MOON_DIST.ganymede - activeJupMoonDist.ganymede) * transitionSpeed;
+                activeJupMoonDist.callisto += (BASE_JUP_MOON_DIST.callisto - activeJupMoonDist.callisto) * transitionSpeed;
+
+                activeSatMoonDist.enceladus += (BASE_SAT_MOON_DIST.enceladus - activeSatMoonDist.enceladus) * transitionSpeed;
+                activeSatMoonDist.tethys += (BASE_SAT_MOON_DIST.tethys - activeSatMoonDist.tethys) * transitionSpeed;
+                activeSatMoonDist.dione += (BASE_SAT_MOON_DIST.dione - activeSatMoonDist.dione) * transitionSpeed;
+                activeSatMoonDist.rhea += (BASE_SAT_MOON_DIST.rhea - activeSatMoonDist.rhea) * transitionSpeed;
+                activeSatMoonDist.titan += (BASE_SAT_MOON_DIST.titan - activeSatMoonDist.titan) * transitionSpeed;
+                activeSatMoonDist.iapetus += (BASE_SAT_MOON_DIST.iapetus - activeSatMoonDist.iapetus) * transitionSpeed;
+
+                ambientLight.intensity += (0.15 - ambientLight.intensity) * transitionSpeed;
+                sunLight.castShadow = true;
+
+                if (Math.abs(getAngleDiff(earthAngle, liveTargetAngles.earth)) < 0.01) {
+                    isSyncingLive = false;
+                }
+            } else {
+                earthAngle += earthRevSpeed; innerPlanetAngle += innerPlanetRevSpeed;
+                venusAngle += venusRevSpeed; marsAngle += marsRevSpeed;
+                jupiterAngle += jupiterRevSpeed; saturnAngle += saturnRevSpeed;
+                uranusAngle += uranusRevSpeed; neptuneAngle += neptuneRevSpeed;
+
+                moonAngle += moonRevSpeed; ioAngle += ioRevSpeed; europaAngle += europaRevSpeed;
+                ganymedeAngle += ganymedeRevSpeed; callistoAngle += callistoRevSpeed;
+
+                enceladusAngle += enRevSpeed; tethysAngle += teRevSpeed; dioneAngle += diRevSpeed;
+                rheaAngle += rhRevSpeed; titanAngle += tiRevSpeed; iapetusAngle += iaRevSpeed;
+
+                activeRadii.mercury += (BASE_RADII.mercury - activeRadii.mercury) * transitionSpeed;
+                activeRadii.venus += (BASE_RADII.venus - activeRadii.venus) * transitionSpeed;
+                activeRadii.earth += (BASE_RADII.earth - activeRadii.earth) * transitionSpeed;
+                activeRadii.mars += (BASE_RADII.mars - activeRadii.mars) * transitionSpeed;
+                activeRadii.jupiter += (BASE_RADII.jupiter - activeRadii.jupiter) * transitionSpeed;
+                activeRadii.saturn += (BASE_RADII.saturn - activeRadii.saturn) * transitionSpeed;
+                activeRadii.uranus += (BASE_RADII.uranus - activeRadii.uranus) * transitionSpeed;
+                activeRadii.neptune += (BASE_RADII.neptune - activeRadii.neptune) * transitionSpeed;
+
+                activeJupMoonDist.io += (BASE_JUP_MOON_DIST.io - activeJupMoonDist.io) * transitionSpeed;
+                activeJupMoonDist.europa += (BASE_JUP_MOON_DIST.europa - activeJupMoonDist.europa) * transitionSpeed;
+                activeJupMoonDist.ganymede += (BASE_JUP_MOON_DIST.ganymede - activeJupMoonDist.ganymede) * transitionSpeed;
+                activeJupMoonDist.callisto += (BASE_JUP_MOON_DIST.callisto - activeJupMoonDist.callisto) * transitionSpeed;
+
+                activeSatMoonDist.enceladus += (BASE_SAT_MOON_DIST.enceladus - activeSatMoonDist.enceladus) * transitionSpeed;
+                activeSatMoonDist.tethys += (BASE_SAT_MOON_DIST.tethys - activeSatMoonDist.tethys) * transitionSpeed;
+                activeSatMoonDist.dione += (BASE_SAT_MOON_DIST.dione - activeSatMoonDist.dione) * transitionSpeed;
+                activeSatMoonDist.rhea += (BASE_SAT_MOON_DIST.rhea - activeSatMoonDist.rhea) * transitionSpeed;
+                activeSatMoonDist.titan += (BASE_SAT_MOON_DIST.titan - activeSatMoonDist.titan) * transitionSpeed;
+                activeSatMoonDist.iapetus += (BASE_SAT_MOON_DIST.iapetus - activeSatMoonDist.iapetus) * transitionSpeed;
+
+                ambientLight.intensity += (0.15 - ambientLight.intensity) * transitionSpeed;
+                sunLight.castShadow = true;
+            }
+
+            sunGroup.rotation.y += sunRotSpeed; sunUniforms.uTime.value = time * 2.0;
+
+            innerPlanetGroup.position.set(Math.cos(innerPlanetAngle) * activeRadii.mercury, Math.sin(innerPlanetAngle) * activeRadii.mercury * 0.12, Math.sin(innerPlanetAngle) * activeRadii.mercury);
+            innerPlanetGroup.rotation.y += innerPlanetRotSpeed;
+
+            venusGroup.position.set(Math.cos(venusAngle) * activeRadii.venus, Math.sin(venusAngle) * activeRadii.venus * 0.06, Math.sin(venusAngle) * activeRadii.venus);
+            venusGroup.rotation.y += venusRotSpeed;
+
+            const earthX = Math.cos(earthAngle) * activeRadii.earth; const earthY = Math.sin(earthAngle) * activeRadii.earth * 0.05 + Math.sin(time * 0.5) * 1.5; const earthZ = Math.sin(earthAngle) * activeRadii.earth;
+            earthGroup.position.set(earthX, earthY, earthZ); earthGroup.rotation.y += earthRotSpeed;
+
+            moonGroup.position.set(earthX + Math.cos(moonAngle) * moonDistance, earthY + Math.sin(moonAngle) * moonDistance * 0.089, earthZ + Math.sin(moonAngle) * moonDistance);
+            moonGroup.rotation.y += moonRotSpeed;
+
+            marsGroup.position.set(Math.cos(marsAngle) * activeRadii.mars, Math.sin(marsAngle) * activeRadii.mars * 0.08, Math.sin(marsAngle) * activeRadii.mars);
+            marsGroup.rotation.y += marsRotSpeed;
+
+            const jupiterX = Math.cos(jupiterAngle) * activeRadii.jupiter; const jupiterY = Math.sin(jupiterAngle) * activeRadii.jupiter * 0.02; const jupiterZ = Math.sin(jupiterAngle) * activeRadii.jupiter;
+            jupiterGroup.position.set(jupiterX, jupiterY, jupiterZ); jupiterGroup.rotation.y += jupiterRotSpeed;
+
+            ioGroup.position.set(jupiterX + Math.cos(ioAngle) * activeJupMoonDist.io, jupiterY, jupiterZ + Math.sin(ioAngle) * activeJupMoonDist.io); ioGroup.rotation.y += ioRevSpeed;
+            europaGroup.position.set(jupiterX + Math.cos(europaAngle) * activeJupMoonDist.europa, jupiterY, jupiterZ + Math.sin(europaAngle) * activeJupMoonDist.europa); europaGroup.rotation.y += europaRevSpeed;
+            ganymedeGroup.position.set(jupiterX + Math.cos(ganymedeAngle) * activeJupMoonDist.ganymede, jupiterY, jupiterZ + Math.sin(ganymedeAngle) * activeJupMoonDist.ganymede); ganymedeGroup.rotation.y += ganymedeRevSpeed;
+            callistoGroup.position.set(jupiterX + Math.cos(callistoAngle) * activeJupMoonDist.callisto, jupiterY, jupiterZ + Math.sin(callistoAngle) * activeJupMoonDist.callisto); callistoGroup.rotation.y += callistoRevSpeed;
+
+            // Saturn and its Tilted Moon System
+            saturnSystem.position.set(Math.cos(saturnAngle) * activeRadii.saturn, Math.sin(saturnAngle) * activeRadii.saturn * 0.04, Math.sin(saturnAngle) * activeRadii.saturn);
+            saturnMeshGroup.rotation.y += saturnRotSpeed;
+
+            // Moons are children of the tilted group, so their local positions are flat (y=0) to align directly with rings!
+            enceladusGroup.position.set(Math.cos(enceladusAngle) * activeSatMoonDist.enceladus, 0, Math.sin(enceladusAngle) * activeSatMoonDist.enceladus); enceladusGroup.rotation.y += enRevSpeed;
+            tethysGroup.position.set(Math.cos(tethysAngle) * activeSatMoonDist.tethys, 0, Math.sin(tethysAngle) * activeSatMoonDist.tethys); tethysGroup.rotation.y += teRevSpeed;
+            dioneGroup.position.set(Math.cos(dioneAngle) * activeSatMoonDist.dione, 0, Math.sin(dioneAngle) * activeSatMoonDist.dione); dioneGroup.rotation.y += diRevSpeed;
+            rheaGroup.position.set(Math.cos(rheaAngle) * activeSatMoonDist.rhea, 0, Math.sin(rheaAngle) * activeSatMoonDist.rhea); rheaGroup.rotation.y += rhRevSpeed;
+            titanGroup.position.set(Math.cos(titanAngle) * activeSatMoonDist.titan, 0, Math.sin(titanAngle) * activeSatMoonDist.titan); titanGroup.rotation.y += tiRevSpeed;
+            iapetusGroup.position.set(Math.cos(iapetusAngle) * activeSatMoonDist.iapetus, 0, Math.sin(iapetusAngle) * activeSatMoonDist.iapetus); iapetusGroup.rotation.y += iaRevSpeed;
+
+            uranusSystem.position.set(Math.cos(uranusAngle) * activeRadii.uranus, Math.sin(uranusAngle) * activeRadii.uranus * 0.01, Math.sin(uranusAngle) * activeRadii.uranus);
+            uranusMeshGroup.rotation.y += uranusRotSpeed;
+
+            neptuneGroup.position.set(Math.cos(neptuneAngle) * activeRadii.neptune, Math.sin(neptuneAngle) * activeRadii.neptune * 0.03, Math.sin(neptuneAngle) * activeRadii.neptune);
+            neptuneGroup.rotation.y += neptuneRotSpeed;
+
+            // Robust Camera Tracking using absolute World Positions
+            if (observedTarget === 'sun') {
+                desiredTargetPos.set(0, 0, 0);
+            } else if (trackingTargets[observedTarget]) {
+                trackingTargets[observedTarget].getWorldPosition(desiredTargetPos);
+            }
+
+            controls.target.lerp(desiredTargetPos, 0.06);
+
+            if (autoZoom) {
+                controls.enabled = false;
+                const targetDist = ZOOM_DISTANCES[observedTarget] || 200;
+
+                let idealDir;
+                if (observedTarget === 'sun') {
+                    idealDir = new THREE.Vector3(0.5, 0.4, 0.8).normalize();
+                } else {
+                    idealDir = desiredTargetPos.clone().normalize();
+                    idealDir.y = 0.5;
+                    idealDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 6);
+                    idealDir.normalize();
+                }
+
+                const idealPos = desiredTargetPos.clone().add(idealDir.multiplyScalar(targetDist));
+                camera.position.lerp(idealPos, 0.04);
+
+                if (camera.position.distanceTo(idealPos) < Math.max(15, targetDist * 0.1)) {
+                    autoZoom = false;
+                    controls.enabled = true;
+                }
+            } else {
+                controls.enabled = true;
+            }
+
+            cityUniforms.earthCenter.value.copy(earthGroup.position);
+            const eCenter = earthGroup.position.clone();
+            cityLights.forEach(light => {
+                const lightWorldPos = new THREE.Vector3(); light.getWorldPosition(lightWorldPos);
+                const normal = lightWorldPos.clone().sub(eCenter).normalize();
+                const lightDir = new THREE.Vector3(0, 0, 0).sub(lightWorldPos).normalize();
+                light.intensity += ((normal.dot(lightDir) < -0.1 ? 18 : 0) - light.intensity) * 0.1;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        initWorld();
+    </script>
+</body>
+
+</html>
